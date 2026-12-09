@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080b12">
+  <meta name="description" content="Jarvis — a voice-enabled AI assistant for your devices.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Jarvis AI</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080b12;--panel:#101725;--line:#233149;--muted:#91a0b8;--cyan:#65d9ff;--white:#f4f8ff}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#17334b 0,transparent 55%),var(--bg);color:var(--white);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+    main{width:min(760px,100%);margin:auto;padding:28px 18px calc(32px + env(safe-area-inset-bottom))}
+    header{text-align:center;padding:24px 0 20px}.orb{width:94px;height:94px;margin:0 auto 15px;border-radius:50%;border:1px solid #4baed4;box-shadow:0 0 32px #39bff455,inset 0 0 24px #39bff433;display:grid;place-items:center;background:radial-gradient(circle,#183b53,#0b1421 70%);color:var(--cyan);font-size:34px}
+    h1{font-size:32px;letter-spacing:.18em;margin:0}.sub{color:var(--muted);margin:5px 0 0}.status{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-top:13px}.dot{width:8px;height:8px;border-radius:50%;background:#77869b}.dot.on{background:#56dfa1;box-shadow:0 0 12px #56dfa1}
+    .panel{background:#101725eF;border:1px solid var(--line);border-radius:20px;padding:17px;margin:14px 0;box-shadow:0 12px 40px #0003}.messages{height:min(43vh,390px);min-height:210px;overflow:auto;display:flex;flex-direction:column;gap:12px}.msg{max-width:88%;padding:11px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}.user{align-self:flex-end;background:#17445d}.bot{align-self:flex-start;background:#1a2638}.hint{color:var(--muted);text-align:center;font-size:13px;margin:auto}
+    textarea,input{width:100%;background:#080f1b;border:1px solid #2a3b54;border-radius:12px;color:var(--white);font:inherit;padding:12px;outline:none}textarea{resize:vertical;min-height:52px;max-height:140px}input:focus,textarea:focus{border-color:var(--cyan)}
+    .compose{display:flex;gap:9px;align-items:end}.compose textarea{flex:1}.btn{border:1px solid #2d5870;background:#12364a;color:#eaf9ff;border-radius:12px;padding:11px 15px;font:600 14px system-ui;cursor:pointer}.btn.primary{background:linear-gradient(135deg,#147ca5,#15506d);border-color:#4bbfe8}.btn:disabled{opacity:.45;cursor:default}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.mic{width:100%;padding:14px;font-size:15px}.mic.listening{background:#7b2835;border-color:#e36c7d}.settings summary{cursor:pointer;color:var(--cyan);font-weight:600}.settings label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}.settings p,.foot{color:var(--muted);font-size:12px}.row{display:flex;gap:9px;align-items:center}.row input{flex:1}.foot{text-align:center;margin-top:20px}
+    @media(min-width:600px){main{padding-top:40px}.panel{padding:20px}}
+  </style>
+</head>
+<body>
+<main>
+  <header><div class="orb" aria-hidden="true">J</div><h1>JARVIS</h1><p class="sub">Your personal voice assistant</p><div class="status"><span class="dot" id="dot"></span><span id="status">Ready when you are</span></div></header>
+  <section class="panel messages" id="messages" aria-live="polite"><p class="hint" id="welcome">Hello. I'm Jarvis. Type a message or use the microphone to talk.</p></section>
+  <section class="panel">
+    <div class="compose"><textarea id="prompt" rows="2" placeholder="Message Jarvis…" aria-label="Message Jarvis"></textarea><button class="btn primary" id="send">Send</button></div>
+    <div class="actions"><button class="btn mic" id="mic">🎙️ Start speaking</button><button class="btn" id="stopVoice">Stop voice</button><button class="btn" id="clear">Clear chat</button></div>
+  </section>
+  <details class="panel settings"><summary>Settings</summary>
+    <label for="endpoint">AI backend URL (Cloudflare Worker)</label><input id="endpoint" type="url" placeholder="https://your-worker.your-subdomain.workers.dev">
+    <p>The website can be hosted publicly, but chat needs your secure backend URL. Do not enter an API key here.</p>
+    <label for="voice">Spoken voice</label><select id="voice" style="width:100%;background:#080f1b;color:white;border:1px solid #2a3b54;border-radius:12px;padding:12px"></select>
+    <label><input type="checkbox" id="speak" checked style="width:auto;margin-right:8px">Speak Jarvis's replies</label>
+    <button class="btn" id="save">Save settings</button>
+  </details>
+  <p class="foot">Jarvis works in modern browsers. Voice input support varies by browser and device; text chat remains available.</p>
+</main>
+<script>
+(() => {
+ const $=id=>document.getElementById(id), messages=$('messages');
+ let history=[], recognition=null, listening=false;
+ const saved=JSON.parse(localStorage.getItem('jarvis-settings')||'{}');
+ $('endpoint').value=saved.endpoint||''; $('speak').checked=saved.speak!==false;
+ function setStatus(s,on=false){$('status').textContent=s;$('dot').classList.toggle('on',on)}
+ function add(text,who){$('welcome')?.remove();const el=document.createElement('div');el.className='msg '+who;el.textContent=text;messages.append(el);messages.scrollTop=messages.scrollHeight}
+ function voices(){const list=window.speechSynthesis?.getVoices?.()||[];const old=$('voice').value;$('voice').replaceChildren();const preferred=list.filter(v=>/male|david|daniel|alex|guy|aaron|fred|tom|james|arthur|google uk english male/i.test(v.name));const ordered=[...preferred,...list.filter(v=>!preferred.includes(v))];ordered.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.lang+')';$('voice').append(o)});if(old&&ordered.some(v=>v.name===old))$('voice').value=old;else if(preferred[0])$('voice').value=preferred[0].name}
+ if(window.speechSynthesis){voices();speechSynthesis.onvoiceschanged=voices}
+ function say(text){if(!$('speak').checked||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);const v=speechSynthesis.getVoices().find(x=>x.name===$('voice').value);if(v)u.voice=v;u.rate=.96;u.pitch=.88;speechSynthesis.speak(u)}
+ async function send(text){text=text.trim();if(!text)return;add(text,'user');history.push({role:'user',content:text});$('prompt').value='';$('send').disabled=true;setStatus('Jarvis is thinking…',true);
+   try{const endpoint=$('endpoint').value.trim().replace(/\/$/,'');if(!endpoint)throw new Error('Add your AI backend URL in Settings first.');const res=await fetch(endpoint+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history.slice(-16)})});const data=await res.json();if(!res.ok)throw new Error(data.error||'The AI service returned an error.');const reply=data.reply||data.choices?.[0]?.message?.content;if(!reply)throw new Error('The backend returned no reply.');history.push({role:'assistant',content:reply});add(reply,'bot');say(reply);setStatus('Ready',true)}
+   catch(e){add('Connection issue: '+e.message,'bot');history.pop();setStatus('Needs setup')}
+   finally{$('send').disabled=false}
+ }
+ $('send').onclick=()=>send($('prompt').value);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send($('prompt').value)}});
+ $('clear').onclick=()=>{history=[];messages.replaceChildren();const p=document.createElement('p');p.className='hint';p.id='welcome';p.textContent="Chat cleared. What can I help you with?";messages.append(p)};
+ $('stopVoice').onclick=()=>window.speechSynthesis?.cancel();
+ $('save').onclick=()=>{localStorage.setItem('jarvis-settings',JSON.stringify({endpoint:$('endpoint').value.trim(),speak:$('speak').checked}));setStatus('Settings saved',true)};
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(SR){recognition=new SR();recognition.lang=navigator.language||'en-US';recognition.interimResults=false;recognition.onstart=()=>{listening=true;$('mic').classList.add('listening');$('mic').textContent='Listening… tap to stop';setStatus('Listening',true)};recognition.onend=()=>{listening=false;$('mic').classList.remove('listening');$('mic').textContent='🎙️ Start speaking'};recognition.onerror=e=>setStatus('Microphone: '+e.error);recognition.onresult=e=>send(e.results[0][0].transcript);$('mic').onclick=()=>listening?recognition.stop():recognition.start()}
+ else{$('mic').disabled=true;$('mic').textContent='Voice input unavailable in this browser';}
+ if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body></html>
