@@ -1,0 +1,8 @@
+name = "jarvis-ai-backend"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+MODEL = "gpt-4o-mini"
+# Set ALLOWED_ORIGIN to your exact GitHub Pages URL after publishing.
+# Add OPENAI_API_KEY with: npx wrangler secret put OPENAI_API_KEY
